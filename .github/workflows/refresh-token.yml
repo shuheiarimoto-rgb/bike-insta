@@ -1,0 +1,30 @@
+name: トークン延長
+
+# Instagramのトークンは60日で切れるため、毎月1日と15日に延長する。
+# 延長後のトークンを IG_TOKEN に保存し直すには、Secret「GH_PAT」
+# （このリポジトリの Secrets 書き込み権限を持つ GitHub トークン）が必要。
+on:
+  schedule:
+    - cron: "17 0 1,15 * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: トークン延長
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          res=$(curl -sf "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${IG_TOKEN}")
+          new=$(echo "$res" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          days=$(echo "$res" | python3 -c 'import json,sys; print(json.load(sys.stdin)["expires_in"]//86400)')
+          echo "::add-mask::$new"
+          echo "延長OK（残り約${days}日）"
+          if [ -n "$GH_TOKEN" ]; then
+            gh secret set IG_TOKEN --body "$new" --repo "$GITHUB_REPOSITORY"
+            echo "IG_TOKEN を更新しました"
+          else
+            echo "::warning::GH_PAT が未設定のため IG_TOKEN は更新していません"
+          fi
